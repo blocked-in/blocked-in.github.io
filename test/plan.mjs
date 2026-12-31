@@ -1,6 +1,7 @@
 // Finds a drivable route between two poses around fixed obstacles (hybrid A*).
 import { overlap, angleDiff, toWorld } from '../js/sim.js';
-const X0 = -14, X1 = 62, Z0 = -10, Z1 = 10;
+let X0 = -14, X1 = 62, Z0 = -10, Z1 = 10;
+export const setBounds = (D) => { X0 = Math.floor(D.west) - 1; Z1 = Math.ceil(Math.max(9, D.D)) + 1; Z0 = -Z1; };
 export function plan(solids, s, from, to, { margin = 0.18, steerUse = 0.9, res = 0.45, cap = 60000, snug = 0.13, tol = 0.35, atol = 0.07 } = {}) {
   const d = s.ax, STEP = 0.6, NA = 72, rear = (p) => ({ x: p.x - Math.cos(p.a) * d, z: p.z - Math.sin(p.a) * d, a: p.a });
   const body = (p, m) => ({ x: p.x + Math.cos(p.a) * d, z: p.z + Math.sin(p.a) * d, a: p.a, hl: s.hl + m, hw: s.hw + m });

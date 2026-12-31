@@ -13,6 +13,8 @@ export const CARS = {
   vespertine: { name: 'the Vespertine', L: 4.4, W: 1.95, H: 1.1, wb: 2.6, rear: 0.85, steer: 0.58, rate: 2.6, accel: 5.4, brake: 13, max: 6, seat: 0.1, door: 'up', dl: 1.2, mass: 1.4, low: true },
   bandvan: { name: "the band's van", L: 5.2, W: 2.0, H: 2.15, wb: 3.1, rear: 1.0, steer: 0.62, rate: 1.9, accel: 2.6, brake: 8, max: 5.2, seat: 1.15, door: 'side', dl: 1.05, hatch: true, mass: 2.2, drums: true },
   duchess: { name: 'the Duchess', L: 9.0, W: 2.0, H: 1.5, wb: 6.0, rear: 1.4, steer: 0.68, rate: 1.7, accel: 2.0, brake: 7, max: 5, seat: 1.75, door: 'side', dl: 1.15, mass: 3 },
+  farm: { name: 'the Farm Truck', L: 5.6, W: 2.1, H: 2.75, wb: 3.5, rear: 1.15, steer: 0.62, rate: 1.8, accel: 2.4, brake: 7.5, max: 5.2, seat: 0.75, door: 'side', dl: 1.05, mass: 2.4, chickens: true },
+  whisper: { name: 'the Whisper', L: 4.55, W: 1.85, H: 1.5, wb: 2.85, rear: 0.85, steer: 0.62, rate: 2.5, accel: 4.6, brake: 11, max: 5.6, seat: 0.2, door: 'side', dl: 1.1, hatch: true, mass: 1.5, silent: true },
 };
 for (const s of Object.values(CARS)) { s.hl = s.L / 2; s.hw = s.W / 2; s.ax = s.hl - s.rear; }
 
@@ -43,30 +45,45 @@ export function boxGap(a, b) {
 }
 export const boxOf = (c) => ({ x: c.x, z: c.z, a: c.a, hl: c.spec.hl, hw: c.spec.hw });
 
-// Deck One: one flat floor, four pillars, twelve bays, one ramp up to the hotel's front steps.
+// Every garage hangs off the same ramp up to the hotel's front steps. Floors only slope along x.
 export const RAMP = { x0: 10.4, x1: 26.4, h: 3.4, w: 2.9 };
-export function height(x) { // eased at both ends so long cars don't dig in
-  const t = clamp((x - RAMP.x0) / (RAMP.x1 - RAMP.x0), 0, 1), e = 0.14;
-  const f = (u) => u < e ? u * u / (2 * e) : u > 1 - e ? 1 - e - (1 - u) * (1 - u) / (2 * e) : u - e / 2;
-  return RAMP.h * f(t) / (1 - e);
-}
-export function makeDeck({ wide = false } = {}) {
-  const bw = wide ? 3.05 : 2.7, pw = 0.8, bl = 5.3, aisle = wide ? 7.8 : 7.0, half = bw * 3 + pw, D = aisle / 2 + bl, ox = RAMP.x0 - 1.5 - half, west = ox - half - 1.5, solids = [], bays = [], pillars = [];
+const eased = (x, x0, x1, h, e = 0.14) => { const t = clamp((x - x0) / (x1 - x0), 0, 1), f = (u) => u < e ? u * u / (2 * e) : u > 1 - e ? 1 - e - (1 - u) * (1 - u) / (2 * e) : u - e / 2; return h * f(t) / (1 - e); };
+let base = null;
+export const setFloor = (deck) => { base = deck.floor; };
+export const height = (x) => x >= RAMP.x0 ? eased(x, RAMP.x0, RAMP.x1, RAMP.h) : base ? base(x) : 0;
+export const slopeAt = (x) => height(x + 0.5) - height(x - 0.5);
+
+export function makeDeck(kind = 'one', { wide = false } = {}) {
+  const R = RAMP, solids = [], bays = [], pillars = [], pipes = [], D = { kind, solids, bays, pillars, pipes, floor: null, east: 60, D: 8.8,
+    pickup: { x: 40, z: -3.4 }, steps: { x: 40, z: -6.7 }, drop: { x: 39, z: 4.6, hl: 6.5, hw: 2.4, a: 0 }, inGarage: (x) => x < R.x0 };
   const box = (x0, x1, z0, z1, kind, h = 3.4) => { const s = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, a: 0, hl: (x1 - x0) / 2, hw: (z1 - z0) / 2, kind, h }; solids.push(s); return s; };
-  for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
-    const x = ox - half + bw * (i + 0.5) + pw * Math.floor(i / 2);
-    bays.push({ x, z: side * (aisle / 2 + bl / 2), hl: bl / 2, hw: bw / 2, a: side * Math.PI / 2, side, n: bays.length + 1 });
-    if (i === 1 || i === 3) pillars.push(box(x + bw / 2 + 0.1, x + bw / 2 + pw - 0.1, side * (aisle / 2 + 0.9) - 0.3, side * (aisle / 2 + 0.9) + 0.3, 'pillar'));
+  const bay = (x, z, a, hl, hw, side) => { const b = { x, z, a, hl, hw, side, n: bays.length + 1 }; bays.push(b); return b; };
+  const pillar = (x, z) => pillars.push(box(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 'pillar'));
+  if (kind === 'ramps') { // two landings joined by a long slope, with parallel spaces along it
+    const bw = wide ? 3 : 2.7, sl = 3.2, dw = wide ? 2.75 : 2.5; Object.assign(D, { bw, aisle: 7, west: -28.6, D: 8.8, slope: [-18.5, 1.6], sideW: sl + dw, drop2: 2.4 }); D.floor = (x) => -2.4 + eased(x, -18.5, 1.6, 2.4, 0.1);
+    for (const x0 of [R.x0 - 1.5, -19.2]) for (const side of [-1, 1]) { for (let i = 0; i < 2; i++) bay(x0 - bw * (i + 0.5), side * 6.15, side * Math.PI / 2, 2.65, bw / 2, side); pillar(x0 - bw * 2 - 0.45, side * 4.4); }
+    for (const side of [-1, 1]) for (let i = 0; i < 3; i++) Object.assign(bay(-2.1 - i * 6.3, side * (sl + dw / 2), 0, 3.05, dw / 2, side), { along: true });
+    for (const s of [-1, 1]) box(D.slope[0], D.slope[1], s < 0 ? -9.8 : D.sideW, s < 0 ? -D.sideW : 9.8, 'wall');
+    bays[0].charge = bays[2].charge = true; pipes.push({ x: -21.9, z: -6.6, a: 0, hl: 2.7, hw: 0.12, h: 2.55 });
+  } else if (kind === 'carousel') { // a turntable ringed by bays
+    const cx = -2, r = 6.35, out = wide ? 12.35 : 12.2; Object.assign(D, { west: cx - out, D: out, aisle: 12, table: { x: cx, z: 0, r }, ring: out });
+    for (let i = 0; i < 11; i++) { const t = Math.PI / 4 + i * 0.4712; bay(cx + Math.cos(t) * 9.25, Math.sin(t) * 9.25, t, 2.65, wide ? 1.5 : 1.4); if (i < 10) { const u = t + 0.2356; pillar(cx + Math.cos(u) * 10.2, Math.sin(u) * 10.2); pillars.at(-1).round = true; } }
+    const n = 22, a0 = Math.asin(2.9 / out), da = (Math.PI * 2 - a0 * 2) / n; for (let i = 0; i < n; i++) { const t = a0 + da * (i + 0.5), w = { x: cx + Math.cos(t) * (out + 0.5), z: Math.sin(t) * (out + 0.5), a: t + Math.PI / 2, hl: Math.tan(da / 2) * (out + 1), hw: 0.5, kind: 'wall', h: 3.4 }; solids.push(w); }
+    bays[0].charge = bays[10].charge = true;
+  } else {
+    const bw = wide ? 3.05 : 2.7, pw = 0.8, bl = 5.3, aisle = wide ? 7.8 : 7.0, half = bw * 3 + pw, ox = R.x0 - 1.5 - half; Object.assign(D, { bw, bl, aisle, half, ox, D: aisle / 2 + bl, west: ox - half - 1.5 });
+    for (const side of [-1, 1]) for (let i = 0; i < 6; i++) { const x = ox - half + bw * (i + 0.5) + pw * Math.floor(i / 2); bay(x, side * (aisle / 2 + bl / 2), side * Math.PI / 2, bl / 2, bw / 2, side); if (i === 1 || i === 3) pillar(x + bw / 2 + pw / 2, side * (aisle / 2 + 0.9)); }
+    bays[5].charge = bays[11].charge = true; pipes.push({ x: bays[0].x + bw / 2, z: -aisle / 2 - 2.6, a: 0, hl: bw, hw: 0.12, h: 2.55 });
   }
-  const R = RAMP;
-  box(west - 1, west, -D - 1, D + 1, 'wall'); box(west - 1, R.x0, -D - 1, -D, 'wall'); box(west - 1, R.x0, D, D + 1, 'wall');
-  box(R.x0, R.x0 + 1, -D - 1, -R.w, 'wall'); box(R.x0, R.x0 + 1, R.w, D + 1, 'wall');
+  if (kind !== 'carousel') { box(D.west - 1, D.west, -D.D - 1, D.D + 1, 'wall'); box(D.west - 1, R.x0, -D.D - 1, -D.D, 'wall'); box(D.west - 1, R.x0, D.D, D.D + 1, 'wall'); }
+  box(R.x0, R.x0 + 1, -D.D - 1, -R.w, 'wall'); box(R.x0, R.x0 + 1, R.w, D.D + 1, 'wall');
   box(R.x0 + 1, R.x1, -R.w - 0.5, -R.w, 'ramp'); box(R.x0 + 1, R.x1, R.w, R.w + 0.5, 'ramp');
   box(R.x1 - 0.6, R.x1, -11, -R.w, 'hedge', 1); box(R.x1 - 0.6, R.x1, R.w, 9.5, 'hedge', 1);
   box(R.x1, 72, -12, -8, 'hotel', 10); box(R.x1, 72, 8.5, 9.5, 'hedge', 1);
-  return { bw, bl, aisle, half, ox, D, west, solids, bays, pillars, east: 60,
-    pickup: { x: 40, z: -3.4 }, steps: { x: 40, z: -6.7 }, drop: { x: 39, z: 4.6, hl: 6.5, hw: 2.4, a: 0 }, inGarage: (x) => x < R.x0 };
+  setFloor(D); return D;
 }
+// Between the lines, straight, and reasonably central.
+export function neatIn(car, bays) { return bays.find((b) => { const [f, r] = toLocal(b, car.x, car.z), d = Math.abs(Math.sin(car.a - b.a)), s = car.spec; return d < 0.075 && Math.abs(r) + s.hw + d * s.hl < b.hw + 0.02 && Math.abs(f) < 0.75 + Math.max(0, b.hl - s.hl); }) || null; }
 
 export function makeCar(kind, x, z, a, extra = {}) { return { kind, spec: CARS[kind], x, z, a, v: 0, steer: 0, slide: 0, scuffs: [], dent: 0, doors: { L: 0, R: 0, B: 0 }, ...extra }; }
 
@@ -124,7 +141,7 @@ export function driveCar(car, inp, dt, solids, cars, opt = {}) {
     const top = (go > 0 ? s.max : 2.6) * Math.max(0.12, Math.abs(go));
     car.push = Math.min(1, (car.push || 0) + dt * 2.2 / Math.max(0.5, s.mass)); // a heavy car takes a breath first
     if (Math.abs(car.v) < top) car.v += go * s.accel * car.push * (1 - Math.abs(car.v) / top * 0.8) * dt; else slow(2);
-  } else { slow(1.5 + Math.abs(car.v) * 0.5); car.push = 0; }
+  } else { slow(opt.coast ?? 1.5 + Math.abs(car.v) * 0.5); car.push = 0; }
   if (!go) car.push = 0;
   // The drum kit arrives a moment after the brakes do.
   if (s.drums) {

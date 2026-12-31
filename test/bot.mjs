@@ -1,10 +1,11 @@
+import { writeFileSync } from 'node:fs';
 // A tireless valet: plays a whole night with ordinary controls, to prove that it can be finished.
 import { boxOf, angleDiff, clamp, CARS, ways, entryFrom } from '../js/sim.js';
 import { createNight } from '../js/night.js';
-import { plan, walkPath } from './plan.mjs';
+import { plan, walkPath, setBounds } from './plan.mjs';
 const H = Math.PI / 2, P = Math.PI;
 export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 2400 } = {}) {
-  const S = createNight(i, { seed, assist }), { me, deck } = S, dt = 1 / 120, notes = [], say = (...a) => { notes.push([S.clock(), ...a].join(' ')); if (log) console.log(S.clock(), S.phase, ...a); };
+  const S = createNight(i, { seed, assist }), { me, deck } = S, dt = 1 / 120, _ = setBounds(deck), notes = [], say = (...a) => { notes.push([S.clock(), ...a].join(' ')); if (log) console.log(S.clock(), S.phase, ...a); };
   let bumped = 0, hops = 0, lastDir = 1; const step = (inp) => { S.step(dt, inp); for (const e of S.events.splice(0)) { if (e.type === 'crunch' || e.type === 'touch') { bumped++; say(e.type, e.car.spec.name, 'v', e.kind, (e.sev || 0).toFixed(2), 'at', e.x.toFixed(1), e.z.toFixed(1)); } else if (e.type === 'paid') say('paid', e.tip - e.bill, e.line); else if (e.type === 'note') say('note', e.text); } if (S.t > max) throw new Error('night ' + (i + 1) + ' ran out of time in ' + S.phase); };
   const boxes = (skip) => S.blocks(skip).map((o) => o.spec ? boxOf(o) : o);
   function follow(car, segs, v) {
@@ -61,8 +62,9 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
   const freeSpot = (car, g) => { const b = { ...g, hl: car.spec.hl + 0.1, hw: car.spec.hw + 0.1 }; return !boxes(car).some((o) => Math.hypot(o.x - b.x, o.z - b.z) < 14 && over(b, o)); };
   function park(car) {
     const bays = car.kind === 'duchess' ? [] : deck.bays.filter((b) => freeSpot(car, b)).sort((a, b) => a.x - b.x);
-    for (const b of bays) { const z = b.z + b.side * -0.0; if (goTo(car, [{ x: b.x, z, a: b.a }, { x: b.x, z, a: b.a + P }], 4, 0.2)) return b.n; }
-    for (let x = deck.west + car.spec.hl + 0.4; x < 9 - car.spec.hl; x += 1) for (const z of [deck.aisle / 2 - 1.2, -deck.aisle / 2 + 1.2]) { const g = { x, z, a: P }; if (freeSpot(car, g) && goTo(car, [g, { ...g, a: 0 }])) return 'aisle ' + x.toFixed(0); }
+    for (const b of bays) { if (goTo(car, [{ x: b.x, z: b.z, a: b.a }, { x: b.x, z: b.z, a: b.a + P }], 4, 0.2)) return b.n; }
+    const zs = deck.kind === 'carousel' ? [1.2, -1.2, 3.4, -3.4] : deck.kind === 'ramps' ? [2, -2] : [deck.aisle / 2 - 1.2, -deck.aisle / 2 + 1.2], x0 = deck.kind === 'carousel' ? -7.5 : deck.west + 0.4;
+    for (let x = x0 + car.spec.hl; x < 9 - car.spec.hl; x += 1) for (const z of zs) { const g = { x, z, a: P }; if (freeSpot(car, g) && goTo(car, [g, { ...g, a: 0 }])) return 'aisle ' + x.toFixed(0); }
     return null;
   }
   const lot = () => [43, 49, 55].flatMap((x) => [-1.9, -5].map((z) => ({ x, z, a: 0 })));
@@ -86,7 +88,7 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
     } else if (S.phase === 'lull') { step({}); S.skipLull(); } else {
       const c = S.waitingOut().sort((a, b) => b.outWait - a.outWait)[0]; if (!c) { step({}); continue; }
       const goal = [{ x: deck.drop.x, z: deck.drop.z, a: 0 }], r = !deck.inGarage(c.x) || plan(boxes(c), c.spec, c, MOUTH, { margin: 0.12, tol: 0.5, cap: 250000 });
-      if (!r) { stats.dug = (stats.dug || 0) + 1; if (stats.dug > 12) throw new Error('stuck: cannot free ' + c.spec.name); if (!dig(c)) { say('dig failed for', c.spec.name); step({}); } continue; }
+      if (!r) { stats.dug = (stats.dug || 0) + 1; if (stats.dug > 12 || stats.failed > 1) { if (log) writeFileSync(`/tmp/stuck-${S.i + 1}.json`, JSON.stringify({ stuck: c.tag, me: { x: S.me.x, z: S.me.z }, table: S.table, cars: S.cars.filter((q) => q.state !== 'gone' && q.x != null).map((q) => ({ tag: q.tag, kind: q.kind, state: q.state, x: q.x, z: q.z, a: q.a, called: q.called })) })); throw new Error('stuck: cannot free ' + c.spec.name); } if (!dig(c)) { stats.failed = (stats.failed || 0) + 1; say('dig failed for', c.spec.name); step({}); } continue; }
       if (!enter(c)) throw new Error('cannot reach ' + c.spec.name); if (!goTo(c, goal)) { if ((stats.lost = (stats.lost || 0) + 1) > 4) throw new Error('lost the way in ' + c.spec.name); out(); continue; }
       for (let k = 0; k < 240 && me.mode !== 'busy' && me.mode !== 'foot'; k++) step({ hand: true }); while (me.mode === 'busy') step({});
       if (me.mode === 'in') out();

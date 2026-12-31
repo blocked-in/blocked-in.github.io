@@ -15,29 +15,38 @@
 
 <section id="home">
   <h1>Boxed In</h1>
-  <p class="lead">You are the new night valet at the Grand Palisade. Every car stays exactly where you leave it.</p>
+  <p class="lead">You are the night valet at the Grand Palisade. Every car stays exactly where you leave it.</p>
+  <nav id="tabs" aria-label="Garages"></nav>
+  <p id="garage"></p>
   <ol id="nights" aria-label="Nights"></ol>
-  <p id="jar"></p>
+  <div id="extras"><button id="b-daily"><b>The Daily Mess</b><span></span></button><button id="b-booth"><b>The valet booth</b><span></span></button></div>
   <button class="plain" id="b-options">Options</button>
 </section>
 
 <div id="hud" hidden>
   <div id="clock"><b id="time">7:00</b><span id="phase">Arrivals</span><button id="b-lull" hidden>Ring the bell</button></div>
-  <div id="corner"><b id="tips">$0</b><button id="b-cam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button id="b-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+  <div id="corner"><span id="streak" hidden></span><b id="tips">$0</b><button id="b-cam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button id="b-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
   <div id="say" aria-live="polite" hidden><b></b><p></p></div>
+  <div id="bet" hidden></div>
   <div id="note" role="status" hidden></div>
+  <div id="pops" aria-hidden="true"></div>
+  <div id="gauge" hidden><span></span><i><u></u></i></div>
   <div id="board" aria-label="Key board"></div>
   <div id="marks" hidden><span>Your guess</span></div>
   <button id="act" hidden></button>
-  <div id="touch"><div id="stick"><i></i></div><div id="pedals"><button id="p-go">Go</button><button id="p-back">Back</button></div></div>
+  <div id="tools"><button data-t="dolly" hidden><kbd>G</kbd>Wheel dollies</button><button data-t="paint" hidden><kbd>H</kbd>Paint a bay here</button><button data-t="whistle" hidden><kbd>H</kbd>Hold the queue</button></div>
+  <div id="turn" hidden><button data-s="-1" aria-label="Turn the floor left"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.4 6.6M4 5v6h6"/></svg><kbd>Q</kbd></button><span>Floor</span><button data-s="1" aria-label="Turn the floor right"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.4 6.6M20 5v6h-6"/></svg><kbd>R</kbd></button></div>
+  <div id="touch"><div id="stick"><i></i></div><div id="pedals"><button id="p-go">Go</button><button id="p-back">Back</button><button id="p-hand">Handbrake</button></div></div>
   <div id="hint" hidden></div>
 </div>
 
+<dialog id="d-intro"><p class="over"></p><h2></h2><p class="odile"></p><div id="wager"></div><button data-a="begin">Clock in</button></dialog>
+<dialog id="d-booth"><h2>The valet booth</h2><p id="purse"></p><div id="shelf"></div><button data-a="close">Done</button></dialog>
 <dialog id="d-pause"><h2>On your break</h2><button data-a="resume">Back to work</button><button data-a="options">Options</button><button data-a="keys">Controls</button><button data-a="restart">Start this night again</button><button data-a="quit">Go home</button></dialog>
 <dialog id="d-options"><h2>Options</h2><div id="opts"></div><p class="small">None of these lock you out of anything. Bay width changes when a night starts.</p><button data-a="close">Done</button></dialog>
 <dialog id="d-keys"><h2>Controls</h2>
-  <dl><dt>W A S D or arrows</dt><dd>Walk, or drive and steer. Back brakes first, then reverses.</dd><dt>E or Enter</dt><dd>Take keys, get in, get out</dd><dt>Space</dt><dd>Handbrake</dd><dt>Shift</dt><dd>Crawl</dd><dt>C</dt><dd>Camera: behind, driver's seat, out of the window</dd><dt>B, held</dt><dd>Look back</dd><dt>Mouse drag</dt><dd>Look around</dd><dt>1 to 5</dt><dd>Mark the key tag</dd><dt>P or Esc</dt><dd>Pause</dd><dt>Gamepad</dt><dd>Triggers go and stop, A acts, B handbrake, Y camera, D-pad marks</dd></dl><button data-a="close">Done</button></dialog>
-<dialog id="d-end"><h2></h2><p id="odile"></p><table><tbody id="bill"></tbody></table><p id="total"></p><div class="row"><button data-a="next">Next night</button><button data-a="restart">Work it again</button><button data-a="quit">Go home</button></div></dialog>
+  <dl><dt>W A S D or arrows</dt><dd>Walk, or drive and steer. Back brakes first, then reverses.</dd><dt>E or Enter</dt><dd>Take keys, get in, get out</dd><dt>Space</dt><dd>Brake. Held at a stop, it sets the handbrake</dd><dt>Q and R</dt><dd>Turn the floor, in the Carousel</dd><dt>G and H</dt><dd>Things you have bought</dd><dt>Shift</dt><dd>Crawl</dd><dt>C</dt><dd>Camera: behind, driver's seat, out of the window</dd><dt>B, held</dt><dd>Look back</dd><dt>Mouse drag</dt><dd>Look around</dd><dt>1 to 5</dt><dd>Mark the key tag</dd><dt>P or Esc</dt><dd>Pause</dd><dt>Gamepad</dt><dd>Triggers go and stop, A acts, B handbrake, Y camera, D-pad marks</dd></dl><button data-a="close">Done</button></dialog>
+<dialog id="d-end"><h2></h2><p id="odile"></p><canvas id="film" width="1120" height="420" aria-label="The night, seen from above"></canvas><table><tbody id="bill"></tbody></table><p id="total"></p><button id="b-share" hidden>Copy my result</button><div class="row"><button data-a="next">Next night</button><button data-a="restart">Work it again</button><button data-a="quit">Go home</button></div></dialog>
 <noscript>Boxed In needs JavaScript to run.</noscript>
 <script type="module" src="js/main.js"></script>
 </body>

@@ -19,15 +19,26 @@ function hiss(at, len, { vol = 0.2, f = 1500, q = 0.8, type = 'bandpass', bus = 
 
 let tick = 0, held = false;
 export function drive(car, near, dt) {
-  if (!ctx) return; const t = ctx.currentTime, on = car && dt > 0, close = on ? Math.max(0, 1 - near / 0.8) : 0;
+  if (!ctx) return; const t = ctx.currentTime, on = car && dt > 0, hush = car?.spec.silent ? 0.12 : 1, close = on ? Math.max(0, 1 - near / 0.8) : 0;
   if (on) { const v = Math.abs(car.v), m = car.spec.mass, base = 62 / Math.sqrt(m), f = base + v * 13 + (car.push || 0) * 9; eng[0].frequency.setTargetAtTime(f, t, 0.07); eng[1].frequency.setTargetAtTime(f * 0.5, t, 0.07); eng[2].frequency.setTargetAtTime(f * 1.01, t, 0.07); engTone.frequency.setTargetAtTime(210 + v * 90 + (car.push || 0) * 160, t, 0.08); rollGain.gain.setTargetAtTime(Math.min(0.1, v * 0.03) * (1 + close * 1.6), t, 0.05); }
   else rollGain.gain.setTargetAtTime(0, t, 0.05);
   // Close to something, the band thins out and the engine drops away until only the small sounds are left.
-  engGain.gain.setTargetAtTime(on ? 0.085 * (1 - close * 0.72) : 0, t, 0.1); band.gain.setTargetAtTime(audio.music ? 0.5 * (1 - close * 0.88) : 0, t, 0.15); bandTone.frequency.setTargetAtTime((audio.below ? 1500 : 5200) * (1 - close * 0.6), t, 0.2);
+  engGain.gain.setTargetAtTime(on ? 0.085 * hush * (1 - close * 0.72) : 0, t, 0.1); band.gain.setTargetAtTime(audio.music ? 0.5 * (1 - close * 0.88) : 0, t, 0.15); bandTone.frequency.setTargetAtTime((audio.below ? 1500 : 5200) * (1 - close * 0.6), t, 0.2);
   if (close > 0.1 && Math.abs(car.v) > 0.03) { tick -= dt; if (tick <= 0) { tick = 0.06 + near * 0.55; tone(near < 0.25 ? 1900 : 1300, t, 0.03, { vol: 0.05 + close * 0.06 }); } held = close > 0.55; }
   else if (held && on && Math.abs(car.v) < 0.03) { held = false; hiss(t, 0.7, { vol: 0.06, f: 900, to: 400, q: 0.7 }); } // letting out a breath
 }
+let grind;
+export function floorSound(w) { if (!ctx) return; if (!grind) { const o = ctx.createOscillator(), f = ctx.createBiquadFilter(); grind = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = 27; f.type = 'lowpass'; f.frequency.value = 180; grind.gain.value = 0; grind.o = o; o.connect(f); f.connect(grind); grind.connect(fx); o.start(); } grind.gain.setTargetAtTime(Math.min(0.32, Math.abs(w) * 1.1), ctx.currentTime, 0.1); grind.o.frequency.setTargetAtTime(20 + Math.abs(w) * 50, ctx.currentTime, 0.1); }
 export const sfx = {
+  bonus(n = 0) { if (ctx) { const t = ctx.currentTime; [0, 4, 7, 12].forEach((k, i) => tone(660 * 2 ** ((k + Math.min(5, n) * 2) / 12), t + i * 0.055, 0.22, { vol: 0.08, type: 'triangle' })); } },
+  cluck(big) { if (ctx) { const t = ctx.currentTime; for (let i = 0; i < (big ? 9 : 2); i++) { const d = i * 0.09 + Math.random() * 0.05, f = 620 + Math.random() * 500; tone(f, t + d, 0.09, { vol: big ? 0.13 : 0.07, type: 'sawtooth', to: f * (Math.random() < 0.3 ? 1.7 : 0.7), cut: 2600 }); } } },
+  splat() { if (ctx) { const t = ctx.currentTime; hiss(t, 0.3, { vol: 0.4, f: 500, to: 160, q: 0.6 }); tone(180, t, 0.2, { vol: 0.3, to: 50 }); } },
+  ratchet() { if (ctx) { const t = ctx.currentTime; for (let i = 0; i < 4; i++) hiss(t + i * 0.045, 0.03, { vol: 0.16, f: 1900 + i * 260, q: 5 }); } },
+  creak() { if (ctx) tone(210, ctx.currentTime, 0.7, { vol: 0.07, type: 'sawtooth', to: 130, cut: 700 }); },
+  whistle() { if (ctx) { const t = ctx.currentTime; tone(2300, t, 0.7, { vol: 0.12 }); tone(2380, t, 0.7, { vol: 0.1 }); hiss(t, 0.7, { vol: 0.03, f: 2400, q: 6 }); } },
+  phone() { if (ctx) { const t = ctx.currentTime; for (const d of [0, 0.45, 1.3, 1.75]) for (let i = 0; i < 8; i++) tone(i % 2 ? 1250 : 1010, t + d + i * 0.04, 0.05, { vol: 0.09, type: 'triangle' }); } },
+  ding() { if (ctx) { const t = ctx.currentTime; tone(2400, t, 0.35, { vol: 0.1 }); } },
+  woof() { if (ctx) { const t = ctx.currentTime; for (const d of [0, 0.2]) tone(330, t + d, 0.12, { vol: 0.2, type: 'sawtooth', to: 150, cut: 900 }); } },
   crunch(sev = 0.3) { if (!ctx) return; const t = ctx.currentTime; quietBass = 4; hiss(t, 0.25 + sev * 0.5, { vol: 0.35 + sev * 0.5, f: 700, to: 180, q: 0.5 }); for (let i = 0; i < 4 + sev * 6; i++) { hiss(t + Math.random() * (0.15 + sev * 0.35), 0.05, { vol: 0.25, f: 1800 + Math.random() * 3000, q: 4 }); } tone(120, t, 0.25, { vol: 0.35, to: 45 }); if (sev > 0.3) for (let i = 0; i < 5; i++) tone(2400 + Math.random() * 2600, t + 0.2 + i * 0.09, 0.12, { vol: 0.05, type: 'triangle' }); },
   touch() { if (ctx) { const t = ctx.currentTime; tone(150, t, 0.09, { vol: 0.2, to: 80 }); hiss(t, 0.06, { vol: 0.1, f: 900 }); } },
   tap() { if (ctx) { const t = ctx.currentTime; tone(420, t, 0.07, { vol: 0.2, type: 'triangle', to: 260 }); tone(380, t + 0.16, 0.06, { vol: 0.12, type: 'triangle', to: 240 }); } },
