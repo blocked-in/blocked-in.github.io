@@ -68,6 +68,7 @@ export function createView(canvas) {
     // above ground
     const lawn = std(0x54704a, { roughness: 1 }), lay = (x0, x1, z0, z1, m, y = H) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m); o.rotation.x = -Math.PI / 2; o.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); o.receiveShadow = true; scene.add(o); return o; };
     world.ceiling.add(lay(-60, RAMP.x0, -60, 34, lawn, H + 0.02)); lay(RAMP.x0, RAMP.x1, -60, -RAMP.w, lawn); lay(RAMP.x0, RAMP.x1, RAMP.w, 34, lawn); lay(RAMP.x1, 160, 8.5, 34, lawn); lay(RAMP.x1, 160, -60, -12, lawn);
+    lay(-60, RAMP.x1, -60, 60, std(0x2a2630, { roughness: 1 }), -0.06);
     const F = [RAMP.x1, 160, -12, 8.5], drive = lay(...F, std(0xffffff, { roughness: 0.88, map: canvasTex(4096, 628, (c, w, h) => {
       c.scale(w / (F[1] - F[0]), h / (F[3] - F[2])); c.translate(-F[0], -F[2]); c.fillStyle = '#8b7f74'; c.fillRect(F[0], F[2], 200, 30); let s = 3; const r = () => (s = s * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 22000; i++) { c.fillStyle = r() < 0.5 ? 'rgba(60,48,42,.2)' : 'rgba(225,205,180,.12)'; c.fillRect(F[0] + r() * 134, F[2] + r() * 21, 0.13, 0.06); }
       c.fillStyle = '#b9aa92'; c.fillRect(F[0], -12, 134, 5.6); c.fillStyle = '#d8b04c'; c.fillRect(F[0], -6.45, 134, 0.08);
@@ -118,7 +119,7 @@ export function createView(canvas) {
     const D = S.deck; if (view.mode === 'top') return p;
     if (p.x < RAMP.x0 + 0.7) { p.y = Math.min(p.y, 2.72); p.x = Math.max(p.x, D.west + 0.35); p.z = clamp(p.z, -D.D + 0.35, D.D - 0.35); if (p.x > RAMP.x0 - 0.35 && Math.abs(p.z) > RAMP.w - 0.3) { if (Math.abs(p.z) - RAMP.w > p.x - RAMP.x0 + 0.35) p.x = RAMP.x0 - 0.35; else p.z = Math.sign(p.z) * (RAMP.w - 0.3); } }
     else if (p.x < RAMP.x1 && Math.abs(p.z) < 5 && p.y < RAMP.h + 1.6) p.z = clamp(p.z, -RAMP.w + 0.3, RAMP.w - 0.3);
-    p.y = Math.max(p.y, (Math.abs(p.z) > RAMP.w + 0.6 && p.x > RAMP.x0 + 0.7 ? RAMP.h : height(p.x)) + 0.35); if (p.x > RAMP.x1) p.z = clamp(p.z, -7.9, 30); return p;
+    p.y = Math.max(p.y, (Math.abs(p.z) > RAMP.w + 0.6 && p.x > RAMP.x0 + 0.7 ? RAMP.h : height(p.x)) + 0.35); if (p.x > RAMP.x1) p.z = clamp(p.z, -7.9, 8.2); return p;
   }
   view.build = build; view.reset = () => { snap = true; view.yaw = view.pitch = 0; };
   view.resize = (w, h) => { wide = w; tall = h; R.setPixelRatio(ratio * (view.quality || 0.5)); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };

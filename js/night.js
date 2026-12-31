@@ -108,7 +108,7 @@ export function createNight(i, { seed = 1, dents = {}, assist = {} } = {}) {
     let best = null;
     for (const c of live()) {
       if (c.state === 'queue' && !c.ready) continue; const d = pointGap(me.x, me.z, boxOf(c)); if (d > 1.4) continue;
-      const e = entryFrom(c, blocks(c), me.x, me.z), score = (e.best ? e.best.d : 2 + d) - (c.called ? 1.5 : 0) - 0.25 * Math.cos(angleDiff(Math.atan2(c.z - me.z, c.x - me.x), me.a));
+      const e = entryFrom(c, blocks(c), me.x, me.z), score = (e.best ? e.best.d : 2 + d) - (c.called && e.best ? 0.4 : 0) - 0.25 * Math.cos(angleDiff(Math.atan2(c.z - me.z, c.x - me.x), me.a));
       if (!best || score < best.score) best = { c, e, score };
     }
     return best;
@@ -143,7 +143,10 @@ export function createNight(i, { seed = 1, dents = {}, assist = {} } = {}) {
   function drive(inp, dt) {
     const c = me.car, sl = (height(c.x + 0.5) - height(c.x - 0.5)) * Math.cos(c.a);
     const hit = driveCar(c, inp, dt, deck.solids, live()); if (hit) contact(c, hit);
-    if (!inp.hand && Math.abs(sl) > 0.03 && !c.pause) c.v = clamp(c.v - sl * 9.8 * (inp.go ? 0.45 : 0.9) * dt - (inp.go ? 0 : 0), -6, 6);
+    if (!inp.hand && Math.abs(sl) > 0.03 && !c.pause) {
+      const was = c.v, go = Math.sign(inp.go || 0); c.v = clamp(c.v - sl * 9.8 * (go ? 0.45 * Math.min(1, Math.abs(inp.go)) : 0.9) * dt, -6, 6);
+      if (go && was * go >= 0 && c.v * go < 0) c.v = 0; // the brakes hold you while the engine takes up the load
+    }
     if (c.thump) { c.thump = false; ev('thump', { car: c }); }
     if (c.spec.low) { // the chin
       c.chin = Math.max(0, (c.chin || 0) - dt); const ang = Math.abs(Math.sin(c.a));

@@ -34,7 +34,7 @@ const LOOK = {
 export function makeCarModel(kind, color) {
   const s = CARS[kind], K = LOOK[kind], g = new THREE.Group(), W = s.W - 0.06, top = s.H, bins = { paint: [], dark: [], chrome: [], glass: [], seat: [], lamp: [], tail: [], two: [], wood: [] };
   const paint = std(color, { roughness: 0.32, metalness: 0.08, envMapIntensity: 1.1 }), two = K.two ? std(K.two, { roughness: 0.35 }) : paint, tail = std(0x7a1512, { emissive: 0xff2a14, emissiveIntensity: 0.25 });
-  bins.paint.push(side(K.body.map(([f, y, c]) => [f * (s.hl - 0.09), y, c ?? K.round]), W));
+  bins.paint.push(side(K.body.map(([f, y, c]) => [f * (s.hl - 0.09), y > 0.5 ? y - 0.08 : y + 0.04, c ?? K.round]), W));
   const y1 = K.belt - 0.04, y2 = top - 0.05, w1 = W / 2 - 0.1, w2 = W / 2 - (K.van || kind === 'minivan' ? 0.16 : 0.24), [b0, b1] = K.base, [r0, r1] = K.roof, t = 0.065, mb = s.seat - s.dl * 0.42, mr = mb - 0.02;
   (K.two ? bins.two : bins.paint).push(box(r0 - r1 + 0.1, 0.09, w2 * 2 + 0.08, (r0 + r1) / 2, y2, 0, 0.045));
   const posts = K.two ? bins.two : bins.paint;
@@ -55,11 +55,11 @@ export function makeCarModel(kind, color) {
   bins.dark.push(box(0.3, 0.12, s.W * 0.78, Math.min(b0 - 0.2, s.seat + 0.75), y1 + 0.05, 0, 0.05));
   const wheel = new THREE.TorusGeometry(0.17, 0.018, 6, 20); wheel.rotateY(Math.PI / 2); wheel.rotateZ(0.35); wheel.translate(s.seat + 0.45, y1 + 0.13, -0.36 * s.W / 1.8); bins.dark.push(wheel);
   // trim and lights
-  const fy = K.body[0][1] + 0.12, ly = (K.body[1][1] + K.body[0][1]) / 2 + 0.12, slim = kind === 'vespertine';
+  const fy = K.body[0][1] + 0.12, ly = (K.body[1][1] + K.body[0][1]) / 2 + 0.05, slim = kind === 'vespertine';
   bins[slim ? 'dark' : 'chrome'].push(box(0.12, slim ? 0.07 : 0.13, W * 0.96, s.hl - 0.07, slim ? 0.2 : fy, 0, 0.05), box(0.12, 0.13, W * 0.96, -s.hl + 0.07, fy + 0.02, 0, 0.05));
   if (!slim) bins.dark.push(box(0.06, 0.16, W * 0.42, s.hl - 0.04, ly, 0, 0.03));
   for (const z of [-1, 1]) {
-    if (slim) bins.lamp.push(box(0.3, 0.05, 0.36, s.hl - 0.42, 0.44, z * W * 0.32, 0.02)); else { const l = new THREE.CylinderGeometry(0.115, 0.13, 0.09, 18); l.rotateZ(-Math.PI / 2); l.translate(s.hl - 0.04, ly + 0.02, z * W * 0.36); bins.lamp.push(l); const c = new THREE.TorusGeometry(0.125, 0.02, 6, 18); c.rotateY(Math.PI / 2); c.translate(s.hl - 0.01, ly + 0.02, z * W * 0.36); bins.chrome.push(c); }
+    if (slim) bins.lamp.push(box(0.3, 0.05, 0.36, s.hl - 0.36, 0.4, z * W * 0.32, 0.02)); else { const l = new THREE.CylinderGeometry(0.115, 0.13, 0.09, 18); l.rotateZ(-Math.PI / 2); l.translate(s.hl - 0.04, ly + 0.02, z * W * 0.36); bins.lamp.push(l); const c = new THREE.TorusGeometry(0.125, 0.02, 6, 18); c.rotateY(Math.PI / 2); c.translate(s.hl - 0.01, ly + 0.02, z * W * 0.36); bins.chrome.push(c); }
     bins.tail.push(box(0.07, K.van ? 0.3 : 0.12, K.fins ? 0.14 : 0.3, -s.hl + 0.05, ly + (K.fins ? 0.22 : 0.06), z * W * 0.39, 0.03));
     if (K.fins) bins.paint.push(side([[-s.hl + 0.06, 0.85, 0.2], [-s.hl + 0.02, 1.2, 0.1], [-s.hl + 1.9, 0.86, 0.2]], 0.1, 0.03).translate(0, 0, z * (W / 2 - 0.1)));
     bins.chrome.push(box(0.09, 0.09, 0.16, s.seat + s.dl * 0.6, y1 + 0.1, z * (s.hw - 0.06), 0.03));

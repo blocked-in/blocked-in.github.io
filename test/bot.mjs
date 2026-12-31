@@ -30,7 +30,9 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
     return true;
   }
   const goalLen = (r) => r.length * 5 + r.flatMap((q) => q.pts).length;
+  const MOUTH = { x: 16, z: 0, a: 0 }; // everything leaving the garage passes here first
   function goTo(car, goals, v = 4, tol = 0.35) {
+    if (deck.inGarage(car.x) && goals[0].x > 20 && !goTo(car, [MOUTH], v, 0.5)) return false;
     for (let n = 0; n < 6; n++) {
       const obs = boxes(car); let done = false, any = false;
       for (const [m, snug] of [[0.24, 0.16], [0.14, 0.12], [0.1, 0.05]]) { const r = goals.map((g) => plan(obs, car.spec, car, g, { margin: m, snug, tol, cap: 250000 })).filter(Boolean).sort((a, b) => goalLen(a) - goalLen(b)); if (r.length) { any = true; done = follow(car, r[0], n ? 1.2 : v); break; } }
@@ -63,13 +65,13 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
   }
   const lot = () => [43, 49, 55].flatMap((x) => [-1.9, -5].map((z) => ({ x, z, a: 0 })));
   function dig(car) { // move whichever single car, or pair, is in the way
-    const obs = S.blocks(car), goal = [{ x: deck.drop.x, z: deck.drop.z, a: 0 }], near = S.cars.filter((c) => c !== car && c.state === 'valet' && deck.inGarage(c.x));
-    const can = (gone) => { const o = obs.filter((q) => !gone.includes(q)).map((q) => q.spec ? boxOf(q) : q); return goal.some((g) => plan(o, car.spec, car, g, { margin: 0.12, cap: 150000 })); };
+    const obs = S.blocks(car), goal = [MOUTH], near = S.cars.filter((c) => c !== car && c.state === 'valet' && deck.inGarage(c.x));
+    const can = (gone) => { const o = obs.filter((q) => !gone.includes(q)).map((q) => q.spec ? boxOf(q) : q); return goal.some((g) => plan(o, car.spec, car, g, { margin: 0.12, tol: 0.5, cap: 250000 })); };
     const near2 = near.sort((a, b) => Math.hypot(a.x - car.x, a.z - car.z) - Math.hypot(b.x - car.x, b.z - car.z)).slice(0, 6); let pick = null;
     for (const c of near2) if (can([c])) { pick = [c]; break; }
     if (!pick) for (const a of near2) { for (const b of near2) if (a.tag < b.tag && can([a, b])) { pick = [a, b]; break; } if (pick) break; }
     if (!pick) return false;
-    for (const c of pick.sort((a, b) => b.x - a.x)) { say('dig out', c.spec.name); if (!enter(c)) { say('no way in on foot', JSON.stringify([...boxes(null).filter((o) => !o.kind && Math.hypot(o.x - c.x, o.z - c.z) < 6).map((o) => [o.x, o.z, o.a, o.hl].map((v) => +v.toFixed(1))), [c.x, c.z]])); return false; } const g = lot().filter((q) => freeSpot(c, q)).at(-1); if (!g || !goTo(c, [g])) { say('no route up', !!g); return false; } if (!out()) return false; }
+    for (const c of pick.sort((a, b) => b.x - a.x)) { say('dig out', c.spec.name); if (!enter(c)) { say('no way in on foot', JSON.stringify([...boxes(null).filter((o) => !o.kind && Math.hypot(o.x - c.x, o.z - c.z) < 6).map((o) => [o.x, o.z, o.a, o.hl].map((v) => +v.toFixed(1))), [c.x, c.z]])); return false; } const g = lot().filter((q) => freeSpot(c, q)).at(-1); if (!g || !goTo(c, [g])) { say('no route up', !!g); out(); return false; } if (!out()) return false; }
     return true;
   }
   const stats = { seen: 0 };
@@ -80,7 +82,7 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
       if (!out()) throw new Error('trapped in ' + c.spec.name); say('parked', c.tag, c.spec.name, 'in', at, 'took', (S.t - t).toFixed(0) + 's');
     } else if (S.phase === 'lull') { step({}); S.skipLull(); } else {
       const c = S.waitingOut().sort((a, b) => b.outWait - a.outWait)[0]; if (!c) { step({}); continue; }
-      const goal = [{ x: deck.drop.x, z: deck.drop.z, a: 0 }], r = plan(boxes(c), c.spec, c, goal[0], { margin: 0.12, cap: 250000 });
+      const goal = [{ x: deck.drop.x, z: deck.drop.z, a: 0 }], r = !deck.inGarage(c.x) || plan(boxes(c), c.spec, c, MOUTH, { margin: 0.12, tol: 0.5, cap: 250000 });
       if (!r) { stats.dug = (stats.dug || 0) + 1; if (stats.dug > 12) throw new Error('stuck: cannot free ' + c.spec.name); if (!dig(c)) { say('dig failed for', c.spec.name); step({}); } continue; }
       if (!enter(c)) throw new Error('cannot reach ' + c.spec.name); if (!goTo(c, goal)) throw new Error('lost the way in ' + c.spec.name);
       for (let k = 0; k < 240 && me.mode !== 'busy' && me.mode !== 'foot'; k++) step({ hand: true }); while (me.mode === 'busy') step({});
