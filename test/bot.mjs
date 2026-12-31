@@ -5,12 +5,12 @@ import { plan, walkPath } from './plan.mjs';
 const H = Math.PI / 2, P = Math.PI;
 export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 2400 } = {}) {
   const S = createNight(i, { seed, assist }), { me, deck } = S, dt = 1 / 120, notes = [], say = (...a) => { notes.push([S.clock(), ...a].join(' ')); if (log) console.log(S.clock(), S.phase, ...a); };
-  let bumped = 0, hops = 0; const step = (inp) => { S.step(dt, inp); for (const e of S.events.splice(0)) { if (e.type === 'crunch' || e.type === 'touch') { bumped++; say(e.type, e.car.spec.name, 'v', e.kind, (e.sev || 0).toFixed(2), 'at', e.x.toFixed(1), e.z.toFixed(1)); } else if (e.type === 'paid') say('paid', e.tip - e.bill, e.line); else if (e.type === 'note') say('note', e.text); } if (S.t > max) throw new Error('night ' + (i + 1) + ' ran out of time in ' + S.phase); };
+  let bumped = 0, hops = 0, lastDir = 1; const step = (inp) => { S.step(dt, inp); for (const e of S.events.splice(0)) { if (e.type === 'crunch' || e.type === 'touch') { bumped++; say(e.type, e.car.spec.name, 'v', e.kind, (e.sev || 0).toFixed(2), 'at', e.x.toFixed(1), e.z.toFixed(1)); } else if (e.type === 'paid') say('paid', e.tip - e.bill, e.line); else if (e.type === 'note') say('note', e.text); } if (S.t > max) throw new Error('night ' + (i + 1) + ' ran out of time in ' + S.phase); };
   const boxes = (skip) => S.blocks(skip).map((o) => o.spec ? boxOf(o) : o);
   function follow(car, segs, v) {
     const s = car.spec, b0 = bumped;
     for (const L of segs) {
-      let k = 1; const dir = L.rev ? -1 : 1, t0 = S.t, pts = L.pts;
+      let k = 1; const dir = lastDir = L.rev ? -1 : 1, t0 = S.t, pts = L.pts;
       for (;;) {
         const rx = car.x - Math.cos(car.a) * s.ax, rz = car.z - Math.sin(car.a) * s.ax;
         const along = (i) => { const p = pts[i - 1], q = pts[i], ux = q[0] - p[0], uz = q[1] - p[1], l = Math.hypot(ux, uz); return { u: ((rx - p[0]) * ux + (rz - p[1]) * uz) / l, l, e: ((rx - p[0]) * uz - (rz - p[1]) * ux) / l }; };
@@ -33,10 +33,12 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
   const MOUTH = { x: 16, z: 0, a: 0 }; // everything leaving the garage passes here first
   function goTo(car, goals, v = 4, tol = 0.35) {
     if (deck.inGarage(car.x) && goals[0].x > 20 && !goTo(car, [MOUTH], v, 0.5)) return false;
-    for (let n = 0; n < 6; n++) {
+    for (let n = 0; n < 10; n++) {
       const obs = boxes(car); let done = false, any = false;
-      for (const [m, snug] of [[0.24, 0.16], [0.14, 0.12], [0.1, 0.05]]) { const r = goals.map((g) => plan(obs, car.spec, car, g, { margin: m, snug, tol, cap: 250000 })).filter(Boolean).sort((a, b) => goalLen(a) - goalLen(b)); if (r.length) { any = true; done = follow(car, r[0], n ? 1.2 : v); break; } }
+      for (const [m, snug] of [[0.24, 0.16], [0.14, 0.12], [0.1, 0.05], [0.05, 0.015]]) { const r = goals.map((g) => plan(obs, car.spec, car, g, { margin: m, snug, tol, cap: 250000 })).filter(Boolean).sort((a, b) => goalLen(a) - goalLen(b)); if (r.length) { any = true; done = follow(car, r[0], n ? 1.2 : v); break; } }
       if (done) return true; if (!any) return false;
+      // Nudged something: straighten up, ease back the other way, and look again.
+      const back = -lastDir; for (let q = 0; q < 90 && me.mode === 'in'; q++) step({ steer: 0, go: q > 30 ? back * 0.4 : 0, hand: q <= 30 }); for (let q = 0; q < 40; q++) step({ hand: true });
     }
     return false;
   }
@@ -64,14 +66,15 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
     return null;
   }
   const lot = () => [43, 49, 55].flatMap((x) => [-1.9, -5].map((z) => ({ x, z, a: 0 })));
-  function dig(car) { // move whichever single car, or pair, is in the way
+  function dig(car, depth = 0) { // move whichever single car, or pair, is in the way
     const obs = S.blocks(car), goal = [MOUTH], near = S.cars.filter((c) => c !== car && c.state === 'valet' && deck.inGarage(c.x));
     const can = (gone) => { const o = obs.filter((q) => !gone.includes(q)).map((q) => q.spec ? boxOf(q) : q); return goal.some((g) => plan(o, car.spec, car, g, { margin: 0.12, tol: 0.5, cap: 250000 })); };
-    const near2 = near.sort((a, b) => Math.hypot(a.x - car.x, a.z - car.z) - Math.hypot(b.x - car.x, b.z - car.z)).slice(0, 6); let pick = null;
+    const near2 = near.sort((a, b) => Math.hypot(a.x - car.x, a.z - car.z) - Math.hypot(b.x - car.x, b.z - car.z)).filter((c, i) => i < 5 || Math.abs(c.z) < 3.4); let pick = null;
     for (const c of near2) if (can([c])) { pick = [c]; break; }
     if (!pick) for (const a of near2) { for (const b of near2) if (a.tag < b.tag && can([a, b])) { pick = [a, b]; break; } if (pick) break; }
+    if (!pick) { const aisle = near2.filter((c) => Math.abs(c.z) < 3.4); if (aisle.length > 2 && can(aisle)) pick = aisle; }
     if (!pick) return false;
-    for (const c of pick.sort((a, b) => b.x - a.x)) { say('dig out', c.spec.name); if (!enter(c)) { say('no way in on foot', JSON.stringify([...boxes(null).filter((o) => !o.kind && Math.hypot(o.x - c.x, o.z - c.z) < 6).map((o) => [o.x, o.z, o.a, o.hl].map((v) => +v.toFixed(1))), [c.x, c.z]])); return false; } const g = lot().filter((q) => freeSpot(c, q)).at(-1); if (!g || !goTo(c, [g])) { say('no route up', !!g); out(); return false; } if (!out()) return false; }
+    for (const c of pick.sort((a, b) => b.x - a.x)) { if (!plan(boxes(c), c.spec, c, MOUTH, { margin: 0.12, tol: 0.5, cap: 250000 }) && (depth > 2 || !dig(c, depth + 1))) { say('blocker is boxed in too', c.spec.name); return false; } say('dig out', c.spec.name); if (!enter(c)) { say('no way in on foot', JSON.stringify([...boxes(null).filter((o) => !o.kind && Math.hypot(o.x - c.x, o.z - c.z) < 6).map((o) => [o.x, o.z, o.a, o.hl].map((v) => +v.toFixed(1))), [c.x, c.z]])); return false; } const g = lot().filter((q) => freeSpot(c, q)).at(-1); if (!g || !goTo(c, [g])) { say('no route up', !!g); out(); return false; } if (!out()) return false; }
     return true;
   }
   const stats = { seen: 0 };
@@ -84,7 +87,7 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
       const c = S.waitingOut().sort((a, b) => b.outWait - a.outWait)[0]; if (!c) { step({}); continue; }
       const goal = [{ x: deck.drop.x, z: deck.drop.z, a: 0 }], r = !deck.inGarage(c.x) || plan(boxes(c), c.spec, c, MOUTH, { margin: 0.12, tol: 0.5, cap: 250000 });
       if (!r) { stats.dug = (stats.dug || 0) + 1; if (stats.dug > 12) throw new Error('stuck: cannot free ' + c.spec.name); if (!dig(c)) { say('dig failed for', c.spec.name); step({}); } continue; }
-      if (!enter(c)) throw new Error('cannot reach ' + c.spec.name); if (!goTo(c, goal)) throw new Error('lost the way in ' + c.spec.name);
+      if (!enter(c)) throw new Error('cannot reach ' + c.spec.name); if (!goTo(c, goal)) { if ((stats.lost = (stats.lost || 0) + 1) > 4) throw new Error('lost the way in ' + c.spec.name); out(); continue; }
       for (let k = 0; k < 240 && me.mode !== 'busy' && me.mode !== 'foot'; k++) step({ hand: true }); while (me.mode === 'busy') step({});
       if (me.mode === 'in') out();
     }
