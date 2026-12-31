@@ -19,10 +19,10 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
         const last = k === pts.length - 1, left = last ? w.l - w.u : 9; if (last && left < 0.05) break;
         // The planned wheel angle, corrected for drifting off the line. Looks a little ahead because wheels take time to turn.
         const m = clamp(w.u / w.l, 0, 1), next = !last && w.l - w.u < Math.abs(car.v) * 0.15 ? pts[k + 1] : pts[k], da = angleDiff(pts[k][2], car.a) - angleDiff(pts[k][2], pts[k - 1][2] ?? pts[k][2]) * (1 - m);
-        const st = (next[3] + dir * da * 1.6 + dir * clamp(w.e, -0.5, 0.5) * 1.1) / s.steer;
+        const st = (next[3] + dir * da * 1.6 + dir * clamp(w.e, -0.5, 0.5) * 1.1) / s.steer / (assist.turn || 1);
         spy?.(S, L, k, left, st, w.e);
         const lim = Math.min(v, L.rev ? 1.6 : 9, Math.abs(st) > 0.35 ? 2 : 9, Math.max(0.3, Math.sqrt(Math.max(0, left) * (s.brake * 0.35)))), sp = car.v * dir;
-        const wait = Math.abs(clamp(st, -1, 1) * s.steer - car.steer) > (Math.abs(car.v) < 0.1 ? 0.08 : 0.3) && S.t - t0 < 1.5;
+        const wait = Math.abs(clamp(st, -1, 1) * s.steer * (assist.turn || 1) - car.steer) > (Math.abs(car.v) < 0.1 ? 0.08 : 0.3) && S.t - t0 < 1.5;
         step({ steer: st, go: wait && Math.abs(car.v) < 0.1 ? 0 : sp < lim ? dir * (lim < 1 ? 0.5 : 0.9) : 0, hand: sp > lim + 0.35 || (wait && Math.abs(car.v) > 0.02) });
         if (me.mode !== 'in') return true; if (bumped > b0) { for (let q = 0; q < 60; q++) step({ hand: true }); return false; } if (S.t - t0 > 60) { say('gave up a leg'); break; }
       }
@@ -90,7 +90,7 @@ export function playNight(i, { seed = 1, assist = {}, log = false, spy, max = 24
       const goal = [{ x: deck.drop.x, z: deck.drop.z, a: 0 }], r = !deck.inGarage(c.x) || plan(boxes(c), c.spec, c, MOUTH, { margin: 0.12, tol: 0.5, cap: 250000 });
       if (!r && S.table && Math.hypot(c.x + 2, c.z) > 1 && plan(boxes(c), c.spec, c, { x: S.table.x, z: 0, a: 0 }, { margin: 0.12, tol: 0.5, cap: 250000 }) && enter(c)) { say('by way of the turning floor', c.spec.name); if (goTo(c, [{ x: S.table.x, z: 0, a: 0 }], 4, 0.5) && goTo(c, [MOUTH], 4, 0.5) && goTo(c, goal)) { for (let k = 0; k < 240 && me.mode !== 'busy' && me.mode !== 'foot'; k++) step({ hand: true }); while (me.mode === 'busy') step({}); } if (me.mode === 'in') out(); continue; }
       if (!r) { stats.dug = (stats.dug || 0) + 1; if (stats.dug > 12 || stats.failed > 3) { dump(c); throw new Error('stuck: cannot free ' + c.spec.name); } if (!dig(c)) { stats.failed = (stats.failed || 0) + 1; stats.later = c.tag; say('dig failed for', c.spec.name); step({}); } continue; }
-      if (!enter(c)) throw new Error('cannot reach ' + c.spec.name); if (!goTo(c, goal)) { if ((stats.lost = (stats.lost || 0) + 1) > 4) { dump(c); throw new Error('lost the way in ' + c.spec.name); }; out(); continue; }
+      if (!enter(c)) throw new Error('cannot reach ' + c.spec.name); if (!goTo(c, goal)) { stats.later = c.tag; if ((stats.lost = (stats.lost || 0) + 1) > 4) { dump(c); throw new Error('lost the way in ' + c.spec.name); }; out(); continue; }
       for (let k = 0; k < 240 && me.mode !== 'busy' && me.mode !== 'foot'; k++) step({ hand: true }); while (me.mode === 'busy') step({});
       if (me.mode === 'in') out();
     }

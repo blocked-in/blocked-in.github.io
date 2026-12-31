@@ -131,7 +131,7 @@ export function entryFrom(car, blocks, x, z) {
 export function driveCar(car, inp, dt, solids, cars, opt = {}) {
   const s = car.spec, go = clamp(inp.go || 0, -1, 1), v0 = car.v;
   // Heavy at a standstill, lighter once rolling.
-  const load = 0.45 + 0.55 * clamp(Math.abs(car.v) / 0.8, 0, 1), want = clamp(inp.steer || 0, -1, 1) * s.steer, rate = s.rate * load * (Math.abs(want) < Math.abs(car.steer) ? 1.5 : 1) * dt;
+  const load = 0.45 + 0.55 * clamp(Math.abs(car.v) / 0.8, 0, 1), want = clamp(inp.steer || 0, -1, 1) * s.steer * (opt.turn || 1), rate = s.rate * load * (Math.abs(want) < Math.abs(car.steer) ? 1.5 : 1) * dt;
   car.steer += clamp(want - car.steer, -rate, rate);
   const slow = (k) => { car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), k * dt); };
   car.pause = Math.max(0, (car.pause || 0) - dt); car.braking = false;

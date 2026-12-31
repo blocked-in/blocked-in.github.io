@@ -8,7 +8,7 @@ const HANDS = 0.38; // how fast you can slide a car on dollies
 
 export function createNight(i, { seed = 1, dents = {}, assist = {}, kit = {}, paint = {}, daily = null } = {}) {
   const info = daily != null ? { title: 'The Daily Mess', note: 'One ticket. Get that car out in as few moves as you can, and touch nothing.', cars: [], deck: 'one', lull: 0 } : NIGHTS[i], kind = info.deck || 'one';
-  const deck = makeDeck(kind, { wide: assist.wide }), guests = daily != null ? [] : castNight(i, seed);
+  const deck = makeDeck(kind, { wide: assist.wide }), guests = daily != null ? [] : castNight(i, seed, assist);
   for (const b of paint[kind] || []) deck.bays.push({ ...b, own: true, n: deck.bays.length + 1 });
   const S = { i, info, deck, guests, assist, kit, daily, cars: [], phase: 'arrivals', t: 0, pt: 0, tips: 0, extra: 0, contacts: 0, streak: 0, shaves: 0, neat: 0, moves: 0, dark: false, events: [], near: { d: 9 }, prompt: null, results: [], fines: 0, film: [],
     used: { dolly: false, whistle: false, paint: 0 }, hold: 0, bet: daily == null ? { ...betFor(i), lost: false } : null, table: deck.table ? { ...deck.table, a: 0, w: 0, want: 0 } : null, bike: kit.bike ? { x: deck.steps.x - 4.5, z: deck.steps.z + 0.5, a: 0, down: false } : null,
@@ -17,7 +17,7 @@ export function createNight(i, { seed = 1, dents = {}, assist = {}, kit = {}, pa
   const live = () => S.cars.filter((c) => c.state !== 'gone' && c.state !== 'leaving');
   const low = (c) => c && c.spec.H > 2.6 ? deck.pipes : [];
   const blocks = (c) => [...deck.solids, ...low(c), ...live().filter((o) => o !== c)];
-  const patience = () => assist.patient ? 0 : 1;
+  const patience = () => assist.patient ? 0 : assist.wait ?? 1;
   S.queue = () => S.cars.filter((c) => c.state === 'queue');
   S.waitingOut = () => S.cars.filter((c) => c.called && !c.returned);
   S.blocks = blocks;
@@ -173,19 +173,34 @@ export function createNight(i, { seed = 1, dents = {}, assist = {}, kit = {}, pa
   function contact(c, h, quiet) {
     if (h.o.h === 2.55 && !h.other) h.o.kind = 'pipe';
     if (S.cool > 0 && h.speed < 0.6) return; S.cool = 0.3;
-    const sev = assist.soft || h.speed < 0.2 ? 0 : clamp((h.speed - 0.12) * 0.22, 0.04, 1);
+    const sev = assist.soft || h.speed < (assist.careful ? 0.75 : 0.2) ? 0 : clamp((h.speed - 0.12) * 0.22, 0.04, 1);
     S.contacts++; betLost('clean'); if (sev) { addScuff(c, h.x, h.z, sev); if (h.other) addScuff(h.other, h.x, h.z, sev * 0.8); }
     ev(sev ? 'crunch' : 'touch', { car: c, other: h.other, sev, x: h.x, z: h.z, kind: h.o.kind });
   }
   function cargo(c, dv, dt) {
     const lat = c.v * c.v / c.spec.wb * Math.tan(c.steer), push = Math.abs(lat) * 1.15 + Math.max(0, Math.abs(dv / dt) - 4.5) * 0.5;
-    if (c.cargo === 'cake' && c.slide < 1) { c.lean = (c.lean || 0) + (lat * 0.25 - (c.lean || 0)) * dt * 4; if (push > 1.5) { c.slide += (push - 1.5) * dt * 0.28; if (c.slide >= 1) ev('cake', { car: c }); else if (c.slide > 0.6 && !c.warned) { c.warned = true; ev('note', { text: 'The cake is near the edge of the seat.' }); } } }
-    if (c.cargo === 'hens') { c.panic = Math.max(0, (c.panic || 0) + ((push > 1.6 ? (push - 1.6) * 0.5 : 0) - 0.12) * dt); if (c.panic > 0.5 && !c.cluck) { c.cluck = 1.2; ev('cluck', { car: c }); } c.cluck = Math.max(0, (c.cluck || 0) - dt); if (c.panic >= 1) { c.panic = 0; c.fuss++; ev('hens', { car: c }); } }
+    if (c.cargo === 'cake' && c.slide < 1) { c.lean = (c.lean || 0) + (lat * 0.25 - (c.lean || 0)) * dt * 4; if (push > 1.5) { c.slide += (push - 1.5) * dt * 0.28 * (assist.calm || 1); if (c.slide >= 1) ev('cake', { car: c }); else if (c.slide > 0.6 && !c.warned) { c.warned = true; ev('note', { text: 'The cake is near the edge of the seat.' }); } } }
+    if (c.cargo === 'hens') { c.panic = Math.max(0, (c.panic || 0) + ((push > 1.6 ? (push - 1.6) * 0.5 * (assist.calm || 1) : 0) - 0.12) * dt); if (c.panic > 0.5 && !c.cluck) { c.cluck = 1.2; ev('cluck', { car: c }); } c.cluck = Math.max(0, (c.cluck || 0) - dt); if (c.panic >= 1) { c.panic = 0; c.fuss++; ev('hens', { car: c }); } }
+  }
+  // On the kinder settings the car looks where it is going, along the curve it is on, and slows to a crawl before a bump.
+  function bumpAhead(c) {
+    const dir = Math.sign(c.v), far = c.v * c.v / 14 + 0.12, ax = c.spec.ax, n = Math.ceil(far / 0.3), o = blocks(c).map((o) => o.spec ? boxOf(o) : o).filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < Math.hypot(o.hl, o.hw) + c.spec.hl + far + 0.6);
+    for (let k = 1; k <= n; k++) { const d = dir * far * k / n, a = c.a + d * Math.tan(c.steer) / c.spec.wb, m = (c.a + a) / 2, x = c.x - Math.cos(c.a) * ax + Math.cos(m) * d + Math.cos(a) * ax, z = c.z - Math.sin(c.a) * ax + Math.sin(m) * d + Math.sin(a) * ax, b = { ...boxOf(c), x, z, a }; if (o.some((q) => overlap(b, q))) return true; }
+    return false;
+  }
+  // A place to put it: the nearest empty bay that is long enough, or the front steps when its owner is waiting.
+  S.aim = null; let aimT = 0;
+  function aim(dt) {
+    if ((aimT -= dt) > 0) return; aimT = 0.25; const c = me.car; if (!assist.show || me.mode !== 'in' || S.daily != null) { S.aim = null; return; }
+    if (c.called) { S.aim = { ...deck.drop, a: 0, out: true }; return; }
+    const others = live().filter((o) => o !== c).map(boxOf), ev1 = c.kind === 'whisper', cost = (b) => Math.hypot(b.x - c.x, b.z - c.z) + (!!b.charge === ev1 ? 0 : 30) + (S.aim === b ? -4 : 0);
+    S.aim = deck.bays.filter((b) => b.hl + 0.25 > c.spec.hl && b.hw > c.spec.hw && !others.some((o) => overlap({ ...b, hl: b.hl - 0.3, hw: b.hw - 0.2 }, o))).sort((a, b) => cost(a) - cost(b))[0] || null;
   }
   function drive(inp, dt) {
     const c = me.car, sl = slopeAt(c.x) * Math.cos(c.a), v0 = c.v;
     if (inp.go) c.hb = false; else if (inp.hand && Math.abs(c.v) < 0.4 && !c.hb) { c.hb = true; ev('ratchet', { car: c }); }
-    const all = live(), hit = driveCar(c, inp, dt, [...deck.solids, ...low(c)], all); if (hit) contact(c, hit);
+    if (assist.careful && Math.abs(c.v) > 0.5 && bumpAhead(c)) { c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v) - 0.5, 9 * dt); c.braking = true; }
+    const all = live(), hit = driveCar(c, inp, dt, [...deck.solids, ...low(c)], all, { turn: assist.turn }); if (hit) contact(c, hit);
     if (!inp.hand && !c.hb && Math.abs(sl) > 0.02 && !c.pause) {
       const was = c.v, go = Math.sign(inp.go || 0); c.v = clamp(c.v - sl * 9.8 * (go ? 0.45 * Math.min(1, Math.abs(inp.go)) : 0.9) * dt, -6, 6);
       if (go && was * go >= 0 && c.v * go < 0) c.v = 0; // the brakes hold you while the engine takes up the load
@@ -268,7 +283,7 @@ export function createNight(i, { seed = 1, dents = {}, assist = {}, kit = {}, pa
     } else if (S.who.state !== 'valet' && (S.end = (S.end || 0) + dt) > 1.5) close();
     runQueue(dt); for (const c of S.cars) if (c.state === 'leaving') leave(c, dt); else if (c.loose && c !== me.car) roll(c, dt);
     keepers(dt); turnTable(me.mode === 'busy' ? {} : inp, dt);
-    if (me.mode === 'busy') busy(dt); else if (me.mode === 'in') drive(inp, dt); else if (me.mode === 'dolly') slideCar(inp, dt); else walk(inp, dt);
+    aim(dt); if (me.mode === 'busy') busy(dt); else if (me.mode === 'in') drive(inp, dt); else if (me.mode === 'dolly') slideCar(inp, dt); else walk(inp, dt);
     if (me.mode === 'in') { me.x = me.car.x; me.z = me.car.z; }
     if ((scan -= dt) <= 0) {
       scan = 1 / 30; look(); betCheck(); S.near = { d: 9 };

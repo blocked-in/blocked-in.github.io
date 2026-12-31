@@ -13,4 +13,8 @@ for (const k of ['one', 'ramps', 'carousel']) for (const wide of [false, true]) 
 { const S = createNight(4), b = S.deck.bays.find((q) => q.charge), c = put(S, 'whisper', b.x, b.z, b.a); run(S, 75); assert.ok(c.charge >= 1); }
 for (let d = 1; d <= 60; d++) { const S = createNight(0, { daily: d }); assert.ok(S.cars.length > 9 && S.who.called, 'daily ' + d); for (const c of S.cars) { assert.ok(bestWay(c, S.blocks(c)).how, `daily ${d}: ${c.tag} can be entered`); for (const o of S.cars) assert.ok(o === c || !overlap(boxOf(c), boxOf(o))); } }
 NIGHTS.forEach((n, i) => { const S = createNight(i, { seed: 5 }); run(S, 400); assert.equal(S.queue().length, n.cars.length, 'night ' + (i + 1)); });
+// the kinder settings: fewer cars, a car that slows itself, and a bay to aim for
+const { LEVELS, carsFor } = await import('../js/people.js');
+for (const L of ['easy', 'normal']) NIGHTS.forEach((n, i) => { const S = createNight(i, { seed: 5, assist: { ...LEVELS[L] } }), want = carsFor(i, LEVELS[L].few); run(S, 700); assert.equal(S.queue().length, want.length, `${L} night ${i + 1}`); if (n.cars.length > 6) assert.ok(want.length < n.cars.length); for (const c of n.cars) if (c[0] === '@') assert.ok(want.includes(c)); });
+for (const L of ['normal', 'hard']) { const S = createNight(0, { seed: 5, assist: { ...LEVELS[L] } }), c = put(S, 'sedan', 5, 0, Math.PI), m = S.me; m.mode = 'in'; m.car = c; for (let i = 0; i < 120 * 8; i++) S.step(1 / 120, { go: 1 }); assert.ok(S.contacts > 0, 'reaches the wall'); assert.equal(c.dent > 0, L === 'hard', L + ' dent'); assert.equal(!!S.aim, L === 'normal'); }
 console.log('rules ok');
